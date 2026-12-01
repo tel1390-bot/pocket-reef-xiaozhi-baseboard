@@ -236,7 +236,7 @@ void phoneSetup() {
     Serial.println("PHONE_SAFE_FALLBACK aquarium_only=1 hold_BOOT_2_seconds_to_retry");
   }
   networkWanted = preferences.getBool("wifiEnabled", true);
-  server.on("/", HTTP_GET, [] { server.sendHeader("Cache-Control", "no-cache"); server.send_P(200, "text/html; charset=utf-8", WEB_PAGE); });
+  server.on("/", HTTP_GET, [] { server.sendHeader("Cache-Control", "no-store"); server.sendHeader("Pragma", "no-cache"); server.send_P(200, "text/html; charset=utf-8", WEB_PAGE); });
   server.on("/api/state", HTTP_GET, [] {
     String client = server.arg("client");
     if (!validToken(client.c_str(), 40)) { sendState("", 400, "Invalid phone identifier"); return; }

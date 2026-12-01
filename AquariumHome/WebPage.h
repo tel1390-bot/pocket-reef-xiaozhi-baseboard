@@ -11,7 +11,7 @@ const char WEB_PAGE[] PROGMEM = R"REEFPAGE(<!doctype html>
 </style>
 <main>
 <header><div class="title"><svg viewBox="0 0 44 30" aria-hidden="true"><path d="M5 15c6-9 17-9 25-1l8-5-1 13-8-6C20 24 11 22 5 15Z"/><path d="M6 16c6-7 16-8 22-2M16 9l4-5 5 5M18 21l4 4"/><circle cx="11" cy="13" r=".8"/></svg><h1>随身鱼缸</h1></div><span class="status off" id="connection">连接中</span></header>
-<div class="client"><div class="menuline"><span>口袋水族箱</span><span>本地连接</span></div>
+<div class="client"><div class="menuline"><span>口袋水族箱 V31</span><span>本地连接</span></div>
 <section aria-label="鱼缸动画"><div class="tank-top"><span id="tankLabel">手机这一边</span><span id="tankCount">—</span></div><div class="aquarium"><svg class="frame" viewBox="0 0 400 400" preserveAspectRatio="none" aria-hidden="true"><path d="M3 5Q190 1 397 4L396 397Q207 400 4 396Z"/><path d="M1 9L5 399 399 395 397 1 7 3"/></svg><canvas id="ocean" role="img" tabindex="0" aria-label="鱼缸，点伙伴转身，点空白投食"></canvas></div><p class="tank-note" id="tankNote">点伙伴转身 · 点空白投食</p></section>
 <section class="ownership" aria-label="伙伴的位置"><div><span class="label">桌面</span><span class="number" id="deskCount">—</span></div><svg class="bridge" viewBox="0 0 40 14" aria-hidden="true"><path d="m5 4-3 3 3 3M2 7q17-2 35 0m-3-3 3 3-3 3"/></svg><div><span class="label">手机</span><span class="number" id="phoneCount">—</span></div></section>
 <section class="edge"><p class="edge-copy" id="proximityLabel">正在确认距离…</p><button class="quiet" id="autoToggle">自动跨屏</button></section>
