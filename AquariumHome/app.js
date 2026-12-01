@@ -134,6 +134,18 @@ addEventListener('online',refresh);addEventListener('pagehide',()=>{savePosition
 
 // ---- 顶部状态栏：本地时间 + IP 定位天气（ESP32 只做热点，没有外网，由本页面代取并推送）----
 const AMBIENT_REFRESH_MS=10*60*1000;
+let homeWifiDirect=false;
+async function refreshHomeWifi(){
+ try{const j=await fetch('/api/homewifi/status',{cache:'no-store'}).then(r=>r.json());homeWifiDirect=!!(j.configured&&j.connected);
+  const el=$('homeWifiNote');if(el)el.textContent=j.connected?`已连接 ${j.ssid}，鱼缸正在自行校时取天气`:j.configured?`已保存 ${j.ssid}，正在连接…`:'未配置：天气暂时依赖手机网络';
+ }catch{}
+}
+$('homeWifiSave').onclick=async()=>{
+ const ssid=$('homeSsid').value.trim(),pass=$('homePass').value;
+ if(!ssid){$('homeWifiNote').textContent='请先填写 WiFi 名称';return}
+ try{const r=await fetch('/api/homewifi',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({ssid,pass})});const j=await r.json();$('homeWifiNote').textContent=j.ok?'已保存，正在连接…':'保存失败：'+(j.error||'未知错误');refreshHomeWifi()}catch(e){$('homeWifiNote').textContent='保存失败：无法连接鱼缸'}
+};
+refreshHomeWifi();setInterval(refreshHomeWifi,10000);
 let ambientWeather=null;try{ambientWeather=JSON.parse(store.get('reef-weather')||'null')}catch{}
 let ambientLastTry=0;
 function ambientNote(s){const el=$('ambientStatus');if(el)el.textContent=s}
@@ -167,7 +179,7 @@ async function fetchWeather(){
 }
 function pushAmbient(){
  const p=new URLSearchParams({min:String(localMinutes())}),w=ambientWeather;
- if(validWeather(w)){p.set('code',String(w.code));p.set('cur',String(w.cur));p.set('hi',String(w.hi));p.set('lo',String(w.lo));if(w.city)p.set('city',w.city)}
+ if(!homeWifiDirect&&validWeather(w)){p.set('code',String(w.code));p.set('cur',String(w.cur));p.set('hi',String(w.hi));p.set('lo',String(w.lo));if(w.city)p.set('city',w.city)}
  fetch('/api/ambient',{method:'POST',body:p,cache:'no-store'}).catch(()=>{});
 }
 async function ambientTick(){

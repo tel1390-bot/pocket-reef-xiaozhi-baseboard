@@ -2,6 +2,10 @@
 #include <WiFi.h>
 #include <esp_random.h>
 #include <WebServer.h>
+#include <HTTPClient.h>
+#include <WiFiClientSecure.h>
+#include <time.h>
+#include <ctype.h>
 #include "ReefWebServer.h"
 #include <Preferences.h>
 #include <esp_wifi.h>
@@ -27,6 +31,12 @@ int32_t ambientWeatherCode = -1;
 int ambientTemp = 0, ambientHigh = 0, ambientLow = 0;
 uint32_t ambientWeatherAt = 0;
 String ambientCity;
+// ESP32 自身通过家里 WiFi 取天气（手机 App 数据网页无权读取）
+char homeSsid[40] = "", homePass[80] = "";
+bool homeWifiConfigured = false, ntpConfigured = false;
+uint32_t lastDirectWeather = 0, lastNtpSync = 0;
+float ambientLat = 32.01f, ambientLon = 119.59f;
+String ambientCityName;
 String ambientClockText() {
   if (ambientClockBaseMin < 0) return "--:--";
   uint32_t elapsedMin = ambientClockBaseMs ? (millis() - ambientClockBaseMs) / 60000 : 0;
@@ -172,6 +182,74 @@ bool finishAtEdge(int index,float x){
   seam.offer(index,true,portal.client,op.c_str(),portal.epoch,y,speed,millis(),fmaxf(0,W-right));placeSeam(millis());
   Serial.printf("PHONE_SEAM_OFFER fish=%s\n",creatureIds[index]);return true;
 }
+float jsonFloatAfter(const String &s, const char *key) {
+  int i = s.indexOf(key);
+  if (i < 0) return NAN;
+  i += (int)strlen(key);
+  while (i < (int)s.length() && !isdigit((unsigned char)s[i]) && s[i] != '-' && s[i] != '.') ++i;
+  if (i >= (int)s.length()) return NAN;
+  return s.substring(i).toFloat();
+}
+String jsonStringAfter(const String &s, const char *key) {
+  int i = s.indexOf(key);
+  if (i < 0) return "";
+  i += (int)strlen(key);
+  while (i < (int)s.length() && s[i] != '"') ++i;
+  if (i >= (int)s.length()) return "";
+  int start = ++i;
+  while (i < (int)s.length() && s[i] != '"') ++i;
+  return s.substring(start, i);
+}
+// ESP32 自己连家里 WiFi：NTP 校时 + IP 定位 + Open-Meteo 天气
+void ambientFetchDirect() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(6000);
+  if (http.begin(client, String("https://ipwho.is/"))) {
+    if (http.GET() == 200) {
+      String body = http.getString();
+      float lat = jsonFloatAfter(body, "\"latitude\":"), lon = jsonFloatAfter(body, "\"longitude\":");
+      String city = jsonStringAfter(body, "\"city\":");
+      if (!isnan(lat) && !isnan(lon) && lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180) {
+        ambientLat = lat; ambientLon = lon;
+      }
+      if (city.length()) ambientCityName = city;
+    }
+    http.end();
+  }
+  String url = "https://api.open-meteo.com/v1/forecast?latitude=" + String(ambientLat, 4) +
+               "&longitude=" + String(ambientLon, 4) +
+               "&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1";
+  if (http.begin(client, url)) {
+    if (http.GET() == 200) {
+      String body = http.getString();
+      int ci = body.indexOf("\"current\":"), di = body.indexOf("\"daily\":");
+      String current = ci >= 0 ? body.substring(ci, body.indexOf('}', ci) + 1) : body;
+      String daily = di >= 0 ? body.substring(di) : body;
+      float code = jsonFloatAfter(current, "\"weather_code\":");
+      float cur = jsonFloatAfter(current, "\"temperature_2m\":");
+      float hi = jsonFloatAfter(daily, "\"temperature_2m_max\":[");
+      float lo = jsonFloatAfter(daily, "\"temperature_2m_min\":[");
+      if (!isnan(code) && !isnan(cur) && !isnan(hi) && !isnan(lo) &&
+          code >= 0 && code <= 99 && cur >= -60 && cur <= 60 && hi >= -60 && hi <= 60 && lo >= -60 && lo <= 60) {
+        ambientWeatherCode = (int)code; ambientTemp = (int)lroundf(cur);
+        ambientHigh = (int)lroundf(hi); ambientLow = (int)lroundf(lo);
+        ambientWeatherAt = millis(); ambientCity = ambientCityName.length() ? ambientCityName : String("IP位置");
+        Serial.printf("REEF_AMBIENT_DIRECT code=%d cur=%d hi=%d lo=%d city=%s\n",
+                      ambientWeatherCode, ambientTemp, ambientHigh, ambientLow, ambientCity.c_str());
+      }
+    }
+    http.end();
+  }
+}
+void setupHomeWifi() {
+  if (!homeWifiConfigured || !homeSsid[0]) return;
+  WiFi.mode(WIFI_AP_STA);
+  WiFi.begin(homeSsid, homePass);
+  Serial.printf("REEF_HOME_WIFI_CONNECTING ssid=%s\n", homeSsid);
+}
 void beginHotspot() {
   networkWanted = false;
   if (networkReady) return;
@@ -183,10 +261,15 @@ void beginHotspot() {
   radioTrial = true;
   Serial.println("PHONE_RADIO_START brownout_protection=enabled");
   WiFi.persistent(false);
-  bool ready = WiFi.mode(WIFI_AP);
+  bool ready = WiFi.mode(homeWifiConfigured && homeSsid[0] ? WIFI_AP_STA : WIFI_AP);
   if (ready) {
     WiFi.setTxPower(WIFI_POWER_8_5dBm);
     ready = WiFi.softAP(AP_SSID, AP_PASSWORD, 1, 0, 2);
+  }
+  if (ready && homeWifiConfigured && homeSsid[0]) {
+    setupHomeWifi();
+    configTime(8 * 3600, 0, "ntp.aliyun.com", "pool.ntp.org");
+    ntpConfigured = true;
   }
   if (!ready) {
     preferences.putBool("wifiEnabled", false);
@@ -207,6 +290,12 @@ void phoneSetup() {
   if (!preferences.begin("pocketreef", false)) {
     Serial.println("PHONE_STORAGE_UNAVAILABLE aquarium_only=1");
     return;
+  }
+  String savedSsid = preferences.getString("homeSsid", ""), savedPass = preferences.getString("homePass", "");
+  if (savedSsid.length() && savedSsid.length() < sizeof(homeSsid) && savedPass.length() < sizeof(homePass)) {
+    savedSsid.toCharArray(homeSsid, sizeof(homeSsid));
+    savedPass.toCharArray(homePass, sizeof(homePass));
+    homeWifiConfigured = true;
   }
   size_t stored = preferences.getBytesLength("fish");
   memset(&ownership, 0, sizeof(ownership)); ownership.magic = OWNERSHIP_MAGIC;
@@ -270,13 +359,35 @@ void phoneSetup() {
     seam.offer(i,false,client.c_str(),op.c_str(),epoch,y,speed,millis(),fmaxf(0,server.arg("left").toFloat()*W));updateSeam(millis());sendState(client);
   });
   server.on("/api/transfer",HTTP_POST,[]{sendState(server.arg("client"),409,"Refresh the phone page for joined crossing");});
+  // 配置家里 WiFi：ESP32 用 AP+STA 双模式，热点照常给手机连，自己走外网取天气
+  server.on("/api/homewifi", HTTP_POST, [] {
+    String ssid = server.arg("ssid"), pass = server.arg("pass");
+    if (!ssid.length() || ssid.length() >= sizeof(homeSsid) || pass.length() >= sizeof(homePass)) {
+      server.send(400, "application/json", "{\"ok\":false,\"error\":\"invalid credentials\"}"); return;
+    }
+    ssid.toCharArray(homeSsid, sizeof(homeSsid));
+    pass.toCharArray(homePass, sizeof(homePass));
+    preferences.putString("homeSsid", homeSsid);
+    preferences.putString("homePass", homePass);
+    homeWifiConfigured = true;
+    if (networkReady) { setupHomeWifi(); configTime(8 * 3600, 0, "ntp.aliyun.com", "pool.ntp.org"); ntpConfigured = true; }
+    server.send(200, "application/json", "{\"ok\":true}");
+  });
+  server.on("/api/homewifi/status", HTTP_GET, [] {
+    String result = "{\"configured\":" + String(homeWifiConfigured ? "true" : "false") +
+                    ",\"connected\":" + String(WiFi.status() == WL_CONNECTED ? "true" : "false") +
+                    ",\"ssid\":\"" + String(homeWifiConfigured ? homeSsid : "") + "\"" +
+                    ",\"ip\":\"" + (WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : String("")) + "\"}";
+    server.send(200, "application/json", result);
+  });
   // 手机页面推送本地时间与 IP 定位天气；ESP32 自身只做热点，没有外网。
   server.on("/api/ambient", HTTP_POST, [] {
     if (server.hasArg("min")) {
       long m = server.arg("min").toInt();
       if (m >= 0 && m < 1440) { ambientClockBaseMin = (int)m; ambientClockBaseMs = millis(); }
     }
-    if (server.hasArg("code") && server.hasArg("cur") && server.hasArg("hi") && server.hasArg("lo")) {
+    bool directWeather = homeWifiConfigured && WiFi.status() == WL_CONNECTED;
+    if (!directWeather && server.hasArg("code") && server.hasArg("cur") && server.hasArg("hi") && server.hasArg("lo")) {
       long code = server.arg("code").toInt(), cur = server.arg("cur").toInt();
       long hi = server.arg("hi").toInt(), lo = server.arg("lo").toInt();
       if (code >= 0 && code <= 99 && cur >= -60 && cur <= 60 && hi >= -60 && hi <= 60 && lo >= -60 && lo <= 60) {
@@ -304,6 +415,21 @@ void phoneTick(uint32_t now) {
       preferences.putBool("radioTrial", false);
       radioTrial = false;
       Serial.println("PHONE_RADIO_STABLE trial_complete=1");
+    }
+    if (homeWifiConfigured && WiFi.status() == WL_CONNECTED) {
+      if (ntpConfigured && (!lastNtpSync || millis() - lastNtpSync > 3600000)) {
+        time_t epoch = time(nullptr);
+        if (epoch > 1700000000) {
+          struct tm ti; localtime_r(&epoch, &ti);
+          ambientClockBaseMin = ti.tm_hour * 60 + ti.tm_min;
+          ambientClockBaseMs = millis();
+          lastNtpSync = millis();
+        }
+      }
+      if (!lastDirectWeather || millis() - lastDirectWeather > 600000) {
+        lastDirectWeather = millis();
+        ambientFetchDirect();
+      }
     }
   }
   updateSeam(millis());
