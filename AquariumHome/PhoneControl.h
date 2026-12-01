@@ -20,6 +20,21 @@ bool networkReady = false, networkWanted = false, radioTrial = false;
 uint32_t bootToken=0,stateSequence=0;
 uint32_t radioStarted = 0, buttonSince = 0;
 bool feedRequested = false; // BOOT 短按投喂标志（硬件端）
+// 顶部状态栏：时间由手机推送后本地走时；天气由手机按 IP 定位获取后推送
+uint32_t ambientClockBaseMs = 0;
+int32_t ambientClockBaseMin = -1;
+int32_t ambientWeatherCode = -1;
+int ambientTemp = 0, ambientHigh = 0, ambientLow = 0;
+uint32_t ambientWeatherAt = 0;
+String ambientCity;
+String ambientClockText() {
+  if (ambientClockBaseMin < 0) return "--:--";
+  uint32_t elapsedMin = ambientClockBaseMs ? (millis() - ambientClockBaseMs) / 60000 : 0;
+  int mins = (ambientClockBaseMin + (int)elapsedMin) % 1440;
+  char buf[6];
+  snprintf(buf, sizeof(buf), "%02d:%02d", mins / 60, mins % 60);
+  return String(buf);
+}
 String serialCommand;
 uint32_t httpRequests=0,lastHttpAt=0,rssiMisses=0,rssiSingleFallbacks=0;
 
@@ -255,6 +270,26 @@ void phoneSetup() {
     seam.offer(i,false,client.c_str(),op.c_str(),epoch,y,speed,millis(),fmaxf(0,server.arg("left").toFloat()*W));updateSeam(millis());sendState(client);
   });
   server.on("/api/transfer",HTTP_POST,[]{sendState(server.arg("client"),409,"Refresh the phone page for joined crossing");});
+  // 手机页面推送本地时间与 IP 定位天气；ESP32 自身只做热点，没有外网。
+  server.on("/api/ambient", HTTP_POST, [] {
+    if (server.hasArg("min")) {
+      long m = server.arg("min").toInt();
+      if (m >= 0 && m < 1440) { ambientClockBaseMin = (int)m; ambientClockBaseMs = millis(); }
+    }
+    if (server.hasArg("code") && server.hasArg("cur") && server.hasArg("hi") && server.hasArg("lo")) {
+      long code = server.arg("code").toInt(), cur = server.arg("cur").toInt();
+      long hi = server.arg("hi").toInt(), lo = server.arg("lo").toInt();
+      if (code >= 0 && code <= 99 && cur >= -60 && cur <= 60 && hi >= -60 && hi <= 60 && lo >= -60 && lo <= 60) {
+        ambientWeatherCode = (int)code; ambientTemp = (int)cur; ambientHigh = (int)hi; ambientLow = (int)lo;
+        ambientWeatherAt = millis();
+        ambientCity = server.hasArg("city") ? server.arg("city") : String();
+        Serial.printf("REEF_AMBIENT_WEATHER code=%d cur=%d hi=%d lo=%d city=%s\n",
+                      ambientWeatherCode, ambientTemp, ambientHigh, ambientLow, ambientCity.c_str());
+      }
+    }
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", "{\"ok\":true}");
+  });
   server.on("/health", HTTP_GET, [] { server.send(200, "application/json", "{\"ok\":true,\"version\":\"REEF_LINK_STABLE_V30\"}"); });
   server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
   Serial.printf("PHONE_STATE_RESTORED revision=%lu tank_large=%d tank_small=%d\n",

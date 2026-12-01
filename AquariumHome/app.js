@@ -131,4 +131,45 @@ canvas.addEventListener('pointerup',e=>{if(!press||Math.hypot(e.clientX-press.x,
 canvas.addEventListener('pointercancel',()=>{press=null;});
 restoreResidents();render();refresh();requestAnimationFrame(draw);setInterval(()=>{if(seamView.active()||Date.now()-(lastPoll)>260){lastPoll=Date.now();refresh()}},100);setInterval(savePositions,3000);
 addEventListener('online',refresh);addEventListener('pagehide',()=>{savePositions();closePortal()});document.addEventListener('visibilitychange',()=>{if(document.hidden){savePositions();closePortal()}else refresh()});
+
+// ---- 顶部状态栏：本地时间 + IP 定位天气（ESP32 只做热点，没有外网，由本页面代取并推送）----
+const AMBIENT_REFRESH_MS=10*60*1000;
+let ambientWeather=null;try{ambientWeather=JSON.parse(store.get('reef-weather')||'null')}catch{}
+let ambientLastTry=0;
+function validWeather(w){return w&&Number.isFinite(w.code)&&Number.isFinite(w.cur)&&Number.isFinite(w.hi)&&Number.isFinite(w.lo)&&Date.now()-w.at<6*3600e3}
+function localMinutes(){try{const d=new Date();return d.getHours()*60+d.getMinutes()}catch{return Math.floor(Date.now()/60000)%1440}}
+async function jsonGet(url,ms=6000){const signal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(ms):undefined;const r=await fetch(url,{signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
+async function ipLocation(){
+ for(const url of ['https://ipwho.is/','https://ipapi.co/json/','https://ipapi.is/json/']){
+  try{const j=await jsonGet(url,5000),lat=Number(j.latitude??j.lat),lon=Number(j.longitude??j.lon);
+   if(Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180)
+    return {lat,lon,city:String(j.city||j.city_name||j.region||'')};
+  }catch{}
+ }
+ return null;
+}
+async function fetchWeather(){
+ if(validWeather(ambientWeather)&&Date.now()-ambientWeather.at<AMBIENT_REFRESH_MS)return ambientWeather;
+ let loc=null;try{loc=JSON.parse(store.get('reef-location')||'null')}catch{}
+ if(!loc||!Number.isFinite(loc.lat)||!Number.isFinite(loc.lon))loc=await ipLocation();
+ if(!loc)loc={lat:32.01,lon:119.59,city:'丹阳'}; // IP 定位失败时退回本机默认位置
+ store.set('reef-location',JSON.stringify(loc));
+ const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat.toFixed(4)}&longitude=${loc.lon.toFixed(4)}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
+ const j=await jsonGet(url,7000);
+ const w={code:Number(j.current?.weather_code??-1),cur:Math.round(Number(j.current?.temperature_2m??0)),hi:Math.round(Number(j.daily?.temperature_2m_max?.[0]??0)),lo:Math.round(Number(j.daily?.temperature_2m_min?.[0]??0)),at:Date.now(),city:loc.city||''};
+ if(!Number.isFinite(w.code)||!Number.isFinite(w.cur)||!Number.isFinite(w.hi)||!Number.isFinite(w.lo))throw new Error('invalid weather');
+ ambientWeather=w;store.set('reef-weather',JSON.stringify(w));return w;
+}
+function pushAmbient(){
+ const p=new URLSearchParams({min:String(localMinutes())}),w=ambientWeather;
+ if(validWeather(w)){p.set('code',String(w.code));p.set('cur',String(w.cur));p.set('hi',String(w.hi));p.set('lo',String(w.lo));if(w.city)p.set('city',w.city)}
+ fetch('/api/ambient',{method:'POST',body:p,cache:'no-store'}).catch(()=>{});
+}
+async function ambientTick(){
+ pushAmbient(); // 时间每 15 秒校准一次，关掉页面后 ESP32 自行走时
+ if(ambientLastTry&&Date.now()-ambientLastTry<5*60*1000)return;
+ if(validWeather(ambientWeather)&&Date.now()-ambientWeather.at<AMBIENT_REFRESH_MS)return;
+ ambientLastTry=Date.now();try{await fetchWeather();pushAmbient()}catch{}
+}
+ambientTick();setInterval(ambientTick,15000);
 })();

@@ -350,6 +350,50 @@ void drawCrab(float t) {
   }
 }
 
+// 顶部状态栏：8x8 单色天气图标（WMO 天气代码）
+const uint8_t ICON_SUN[8]     = {0x00,0x24,0x18,0x7E,0x7E,0x18,0x24,0x00};
+const uint8_t ICON_CLOUD[8]   = {0x00,0x18,0x3C,0x7E,0xFF,0xFF,0x00,0x00};
+const uint8_t ICON_RAIN[8]    = {0x00,0x18,0x3C,0x7E,0xFF,0x00,0x24,0x00};
+const uint8_t ICON_SNOW[8]    = {0x00,0x18,0x3C,0x7E,0xFF,0x00,0x28,0x7C};
+const uint8_t ICON_THUNDER[8] = {0x00,0x18,0x3C,0x7E,0xFF,0x08,0x1C,0x10};
+const uint8_t ICON_FOG[8]     = {0x00,0x18,0x3C,0x7E,0xFF,0x00,0x7E,0x00};
+const uint8_t* weatherIcon(int code) {
+  if (code == 0) return ICON_SUN;
+  if (code == 1 || code == 2) return ICON_CLOUD;
+  if (code == 3 || code == 45 || code == 48) return ICON_FOG;
+  if (code >= 51 && code <= 67) return ICON_RAIN;
+  if (code >= 71 && code <= 77) return ICON_SNOW;
+  if (code >= 80 && code <= 82) return ICON_RAIN;
+  if (code >= 85 && code <= 86) return ICON_SNOW;
+  if (code >= 95) return ICON_THUNDER;
+  return ICON_CLOUD;
+}
+void drawDegree(int x, int y) { canvas.drawCircle(x + 1, y + 2, 1, ST77XX_WHITE); }
+void drawAmbientBar() {
+  canvas.fillRect(0, 0, W, 12, ST77XX_BLACK);
+  canvas.setTextSize(1);
+  canvas.setTextColor(ST77XX_WHITE);
+  canvas.setCursor(3, 2);
+  canvas.print(ambientClockText());
+  if (ambientWeatherCode < 0) return;
+  char cur[8], rng[16];
+  snprintf(cur, sizeof(cur), "%d", ambientTemp);
+  snprintf(rng, sizeof(rng), "%d-%d", ambientLow, ambientHigh);
+  int blockW = 33 + (int)strlen(cur) * 6 + (int)strlen(rng) * 6;
+  int x = W - 3 - blockW, y = 2;
+  canvas.drawBitmap(x, y, (const uint8_t*)weatherIcon(ambientWeatherCode), 8, 8, ST77XX_WHITE);
+  x += 10;
+  canvas.setCursor(x, y); canvas.print(cur);
+  x += strlen(cur) * 6;
+  drawDegree(x, y); x += 4;
+  canvas.setCursor(x, y); canvas.print("C");
+  x += 9;
+  canvas.setCursor(x, y); canvas.print(rng);
+  x += strlen(rng) * 6;
+  drawDegree(x, y); x += 4;
+  canvas.setCursor(x, y); canvas.print("C");
+}
+
 void loop() {
   uint32_t now = millis();
   phoneTick(now);
@@ -428,6 +472,7 @@ void loop() {
       }
     }
   }
+  drawAmbientBar();
   screen.drawRGBBitmap(0, 0, canvas.getBuffer(), W, H);
   frames++;
   if (now - lastLog > 5000) {
