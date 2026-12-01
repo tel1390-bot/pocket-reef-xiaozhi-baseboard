@@ -1,8 +1,20 @@
-# Pocket Reef · 口袋鱼缸
+# Pocket Reef · 口袋鱼缸（小凌底板移植版）
 
 把一小缸字符生物放在桌面，也能让它们游进手机。ESP32-S3 + ST7789 彩屏，手机浏览器即可互动，不需要 App 或云服务。
 
-**[打开浏览器烧录](https://gmchenn-sys.github.io/pocket-reef/) · [下载稳定固件](https://github.com/gmchenn-sys/pocket-reef/releases/latest) · [详细烧录说明](FLASHING.md)**
+> **本仓库是移植版，适配 XIAOZHI AI BASEBOARD V1 + ESP32-S3-DevKitC-1 N16R8，屏幕引脚已按底板 PCB 固定为 SCK=21 / MOSI=47 / CS=41 / DC=40 / RST=45 / BLK=42。**
+>
+> **不要使用上游的网页烧录器或 Release 固件**——那是面包板接线（SCK12 / MOSI11 / RST8 / DC9 / CS10），刷到本底板上屏幕不会亮。请下载本仓库 [`firmware/`](firmware/) 下的镜像烧录：
+
+```sh
+esptool --chip esp32s3 -b 460800 --before default_reset --after hard_reset write_flash \
+  --flash_mode dio --flash_freq 80m --flash_size 16MB 0x0 \
+  pocket-reef-v30-xiaozhi-baseboard-merged.bin
+```
+
+只更新程序、保留 NVS 中的生物归属时，把 `pocket-reef-v30-xiaozhi-baseboard-app.bin` 刷到 `0x10000`（前提是已经用上面的整片镜像刷过一次，分区表一致）。
+
+上游原始项目：[gmchenn-sys/pocket-reef](https://github.com/gmchenn-sys/pocket-reef)。本移植保留上游 MIT 许可与归属。
 
 当前稳定版 **V30 / REEF_LINK_STABLE_V30**，已在 ESP32-S3 N16R8 + 1.54 英寸 ST7789 240×240 上实机验证，手机跨屏连接已确认可持续打开。
 
