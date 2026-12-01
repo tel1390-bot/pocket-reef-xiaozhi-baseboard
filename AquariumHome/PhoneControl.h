@@ -19,6 +19,7 @@ Ownership ownership = {};
 bool networkReady = false, networkWanted = false, radioTrial = false;
 uint32_t bootToken=0,stateSequence=0;
 uint32_t radioStarted = 0, buttonSince = 0;
+bool feedRequested = false; // BOOT 短按投喂标志（硬件端）
 String serialCommand;
 uint32_t httpRequests=0,lastHttpAt=0,rssiMisses=0,rssiSingleFallbacks=0;
 
@@ -271,10 +272,17 @@ void phoneTick(uint32_t now) {
     }
   }
   updateSeam(millis());
+  // BOOT 按键：点一下投喂，长按 2 秒仍保留重试 Wi-Fi
   if (digitalRead(0) == LOW) {
     if (!buttonSince) buttonSince = now;
     if (now - buttonSince > 2000 && !networkReady) { networkWanted = true; buttonSince = now; }
-  } else buttonSince = 0;
+  } else {
+    if (buttonSince && now - buttonSince < 900 && networkReady) {
+      feedRequested = true;
+      Serial.println("REEF_BOOT_FEED requested");
+    }
+    buttonSince = 0;
+  }
   for (int limit = 0; limit < 120 && Serial.available(); ++limit) {
     char c = Serial.read();
     if (c == '\n') {

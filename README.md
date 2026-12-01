@@ -16,6 +16,11 @@ esptool --chip esp32s3 -b 460800 --before default_reset --after hard_reset write
 
 上游原始项目：[gmchenn-sys/pocket-reef](https://github.com/gmchenn-sys/pocket-reef)。本移植保留上游 MIT 许可与归属。
 
+### 本机适配改动（相对上游）
+
+- 屏幕旋转 `setRotation(1)`：适配底板屏幕安装方向（上游为 `0`，在这块板上上下颠倒）。
+- **BOOT 短按投喂**：点一下 BOOT 即从水面撒 12 颗鱼食，鱼、乌贼、螃蟹会游过去吃掉；长按 2 秒仍是重试 Wi-Fi。投喂只在鱼缸独立运行时生效，跨屏连接时的投喂仍以手机端为准。
+
 当前稳定版 **V30 / REEF_LINK_STABLE_V30**，已在 ESP32-S3 N16R8 + 1.54 英寸 ST7789 240×240 上实机验证，手机跨屏连接已确认可持续打开。
 
 ![Pocket Reef 手机界面](docs/images/phone-ui.png)

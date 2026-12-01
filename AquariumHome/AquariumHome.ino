@@ -40,6 +40,10 @@ struct Bubble { float x, y, speed, phase; uint8_t radius; };
 Bubble bubbles[3];
 struct MouthBubble { float x, y, vx, speed, age, phase; bool active; };
 MouthBubble mouthBubbles[24] = {};
+// BOOT 投喂：从水面撒下的鱼食颗粒，缓慢下沉，生物靠近即吃掉
+struct Food { float x, y, vx, sink, phase; bool active; };
+Food foods[48] = {};
+uint32_t foodDropUntil = 0;
 uint32_t emittedBubbles = 0;
 uint32_t lastFrame = 0, lastLog = 0, frames = 0;
 struct Wander { float x, y, vx, vy, tx, ty; uint32_t next; int direction; };
@@ -119,6 +123,21 @@ void updateSwimmers(float dt, uint32_t now) {
       m.ty = targetY;
       m.next = now + random(4500, 10000);
     }
+    // 有鱼食时优先游向最近的一颗
+    if (now <= foodDropUntil) {
+      Food *nearest = nullptr;
+      float best = 1e9f;
+      for (auto &q : foods) {
+        if (!q.active) continue;
+        float d = fabsf(q.x - (m.x + 20)) + fabsf(q.y - m.y);
+        if (d < best) { best = d; nearest = &q; }
+      }
+      if (nearest) {
+        m.ty = nearest->y - 10;
+        m.next = now + 600; // 冻结随机目标，持续追食
+        m.direction = nearest->x < m.x ? -1 : 1;
+      }
+    }
     desiredY[i] = fmaxf(-8, fminf(8, (m.ty - m.y) * 0.35f));
   }
   // Predict approaching bodies, including the full tail and wave envelope.
@@ -167,7 +186,7 @@ void setup() {
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
   screen.init(W, H, SPI_MODE0);
   screen.setSPISpeed(10000000);
-  screen.setRotation(0);
+  screen.setRotation(1);
   screen.fillScreen(ST77XX_BLACK);
   if (!canvas.getBuffer()) {
     Serial.println("REEF_LINK_STABLE_V30 framebuffer allocation failed");
@@ -250,6 +269,48 @@ void creatureBubbles(uint32_t now, float t) {
   }
 }
 
+// 点一下 BOOT：在水面随机撒 12 颗鱼食，持续 45 秒内生物会追逐吃掉
+void dropFood(uint32_t now) {
+  int x = random(30, W - 30);
+  int dropped = 0;
+  for (auto &q : foods) {
+    if (q.active) continue;
+    q = {(float)(x + random(-9, 10)), (float)random(6, 26),
+         (random(0, 200) - 100) / 10.0f, (float)random(60, 110) / 10.0f,
+         random(0, 628) / 100.0f, true};
+    if (++dropped >= 12) break;
+  }
+  foodDropUntil = now + 45000;
+  Serial.printf("REEF_BOOT_FEED dropped=%d at_x=%d\n", dropped, x);
+}
+// 鱼食下沉、漂流；生物嘴部靠近即吃掉
+void updateFood(float dt, float t, uint32_t now) {
+  if (now > foodDropUntil) return;
+  for (auto &q : foods) {
+    if (!q.active) continue;
+    q.y += q.sink * dt;
+    q.x += (q.vx + sinf(t * 1.6f + q.phase) * 3) * dt;
+    if (q.y > 226 || q.x < 1 || q.x > W - 1) { q.active = false; continue; }
+    for (int i = 0; i < 4; ++i) {
+      if (!fishVisible(i)) continue;
+      float mx = i == 3 ? crabX + 18 : swimmers[i].x + (swimmers[i].direction > 0 ? (i == 0 ? 84 : 42) : 0);
+      float my = i == 3 ? crabY + 4 : swimmers[i].y + 10;
+      if (fabsf(q.x - mx) < 8 && fabsf(q.y - my) < 9) {
+        q.active = false;
+        emittedBubbles++;
+        break;
+      }
+    }
+  }
+}
+void drawFood() {
+  for (auto &q : foods) {
+    if (!q.active) continue;
+    canvas.drawPixel((int)q.x, (int)q.y, EYE_INK);
+    canvas.drawPixel((int)q.x + 1, (int)q.y, EYE_INK);
+  }
+}
+
 void drawCrab(float t) {
   int x = (int)crabX;
   int y = (int)crabY;
@@ -277,13 +338,16 @@ void loop() {
   float dt = fminf((now - lastFrame) / 1000.0f, 0.25f);
   lastFrame = now;
   float t = now / 1000.0f;
+  if (feedRequested) { feedRequested = false; dropFood(now); }
   canvas.fillScreen(ST77XX_BLACK);
   drawPlants(t);
+  updateFood(dt, t, now);
   updateBottom(dt, t);
   updateSwimmers(dt, now);
   if (fishVisible(2)) drawOctopus(t);
   if (fishVisible(3)) drawCrab(t);
   creatureBubbles(now, t);
+  drawFood();
   for (auto &b : bubbles) {
     b.y -= b.speed * dt;
     if (b.y < -4) { b.y = 225; b.x = random(10, 231); }
