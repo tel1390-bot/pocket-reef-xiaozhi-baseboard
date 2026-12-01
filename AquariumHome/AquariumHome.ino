@@ -123,19 +123,28 @@ void updateSwimmers(float dt, uint32_t now) {
       m.ty = targetY;
       m.next = now + random(4500, 10000);
     }
-    // 有鱼食时优先游向最近的一颗
+    // 有鱼食时游向最近的一颗；接近后放开方向，避免一直冲到边界回绕
     if (now <= foodDropUntil) {
       Food *nearest = nullptr;
       float best = 1e9f;
+      int bodyWidth = i == 0 ? 84 : i == 1 ? 42 : 36;
+      float centerX = m.x + bodyWidth / 2.0f;
       for (auto &q : foods) {
         if (!q.active) continue;
-        float d = fabsf(q.x - (m.x + 20)) + fabsf(q.y - m.y);
+        float d = fabsf(q.x - centerX) + fabsf(q.y - m.y) * 0.6f;
         if (d < best) { best = d; nearest = &q; }
       }
       if (nearest) {
         m.ty = nearest->y - 10;
-        m.next = now + 600; // 冻结随机目标，持续追食
-        m.direction = nearest->x < m.x ? -1 : 1;
+        float dx = nearest->x - centerX;
+        if (fabsf(dx) > 14) {
+          // 距离较远才朝鱼食转向
+          m.direction = dx > 0 ? 1 : -1;
+          m.next = now + random(700, 1200); // 短暂保持，到点后重新决策
+        } else {
+          // 已接近鱼食：交给正常随机游动，避免撞墙式来回穿越
+          m.next = 0;
+        }
       }
     }
     desiredY[i] = fmaxf(-8, fminf(8, (m.ty - m.y) * 0.35f));
@@ -186,7 +195,7 @@ void setup() {
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
   screen.init(W, H, SPI_MODE0);
   screen.setSPISpeed(10000000);
-  screen.setRotation(1);
+  screen.setRotation(2);
   screen.fillScreen(ST77XX_BLACK);
   if (!canvas.getBuffer()) {
     Serial.println("REEF_LINK_STABLE_V30 framebuffer allocation failed");
@@ -271,12 +280,12 @@ void creatureBubbles(uint32_t now, float t) {
 
 // 点一下 BOOT：在水面随机撒 12 颗鱼食，持续 45 秒内生物会追逐吃掉
 void dropFood(uint32_t now) {
-  int x = random(30, W - 30);
+  int x = random(60, W - 60);
   int dropped = 0;
   for (auto &q : foods) {
     if (q.active) continue;
-    q = {(float)(x + random(-9, 10)), (float)random(6, 26),
-         (random(0, 200) - 100) / 10.0f, (float)random(60, 110) / 10.0f,
+    q = {(float)(x + random(-14, 15)), (float)random(8, 30),
+         (random(0, 200) - 100) / 10.0f, (float)random(35, 65) / 10.0f,
          random(0, 628) / 100.0f, true};
     if (++dropped >= 12) break;
   }
@@ -285,17 +294,25 @@ void dropFood(uint32_t now) {
 }
 // 鱼食下沉、漂流；生物嘴部靠近即吃掉
 void updateFood(float dt, float t, uint32_t now) {
-  if (now > foodDropUntil) return;
+  if (now > foodDropUntil) { for (auto &q : foods) q.active = false; return; }
   for (auto &q : foods) {
     if (!q.active) continue;
     q.y += q.sink * dt;
     q.x += (q.vx + sinf(t * 1.6f + q.phase) * 3) * dt;
-    if (q.y > 226 || q.x < 1 || q.x > W - 1) { q.active = false; continue; }
+    if (q.y > 224 || q.x < 1 || q.x > W - 1) { q.active = false; continue; }
     for (int i = 0; i < 4; ++i) {
       if (!fishVisible(i)) continue;
-      float mx = i == 3 ? crabX + 18 : swimmers[i].x + (swimmers[i].direction > 0 ? (i == 0 ? 84 : 42) : 0);
-      float my = i == 3 ? crabY + 4 : swimmers[i].y + 10;
-      if (fabsf(q.x - mx) < 8 && fabsf(q.y - my) < 9) {
+      // 按身体覆盖范围判断，鱼身扫过即吃掉（比只判嘴部更容易吃到）
+      float left, right, top, bottom;
+      if (i == 3) { left = crabX; right = crabX + 38; top = crabY; bottom = crabY + 16; }
+      else {
+        int bw = i == 0 ? 84 : i == 1 ? 42 : 36;
+        left = swimmers[i].x - (i == 2 ? 18 : 0);
+        right = left + bw;
+        top = swimmers[i].y - (i == 2 ? 17 : 10);
+        bottom = swimmers[i].y + (i == 0 ? 27 : i == 1 ? 19 : 17);
+      }
+      if (q.x >= left - 3 && q.x <= right + 3 && q.y >= top - 3 && q.y <= bottom + 3) {
         q.active = false;
         emittedBubbles++;
         break;
