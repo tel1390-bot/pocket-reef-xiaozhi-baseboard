@@ -53,8 +53,8 @@ void updateBottom(float dt, float t) {
   if(bottomRoom({crabX-1,crabX+37,cy,cy+15}))crabY=cy;
   float cx = crabX + crabDirection * crabSpeed * dt;
   if (finishAtEdge(3, cx)) return;
-  if (cx > W + 6) cx = -44;
-  if (cx < -44) cx = W + 6;
+  if (crabDirection < 0 && cx < 1) { cx = 1; crabDirection = 1; }
+  if (crabDirection > 0 && cx > W - 37) { cx = W - 37; crabDirection = -1; }
   if (bottomRoom(crabBounds(cx))) crabX = cx;
   else crabDirection = -crabDirection;
 }
@@ -112,14 +112,14 @@ void updateSwimmers(float dt, uint32_t now) {
     float y = fmaxf(i < 2 ? 24 : 28, fminf(fmaxf(i < 2 ? 182 : 202,m.y), m.y + m.vy * dt));
     if (canMove(i, m.x, y)) m.y = y;
     else { m.vy = 0; avoidedMoves++; }
-    int extent = i < 2 ? (i == 0 ? 84 : 42) : 18;
-    int rightExtent = i < 2 ? 0 : 18;
+    int leftPad = i == 2 ? 18 : 0;
+    int rightPad = i == 0 ? 84 : i == 1 ? 42 : 18;
     float x = m.x + m.direction * (m.vx > 0 ? m.vx : speeds[i]) * dt;
     if (finishAtEdge(i, x)) continue;
-    bool wrapped = false;
-    if (m.direction > 0 && x > W + rightExtent + 5) { x = -extent - 5; wrapped = true; }
-    if (m.direction < 0 && x < -extent - 5) { x = W + rightExtent + 5; wrapped = true; }
-    if (canMove(i, x, m.y)) { m.x = x; if (wrapped) edgePasses++; }
+    bool bounced = false;
+    if (m.direction < 0 && x < leftPad) { x = leftPad; m.direction = 1; m.next = 0; bounced = true; }
+    if (m.direction > 0 && x > W - rightPad) { x = W - rightPad; m.direction = -1; m.next = 0; bounced = true; }
+    if (canMove(i, x, m.y)) { m.x = x; if (bounced) edgePasses++; }
     else avoidedMoves++;
   }
 }

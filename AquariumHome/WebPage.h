@@ -204,10 +204,12 @@ class MobileWander {
       if(this.seamEnabled&&!feeding&&!p.entering&&open&&p.dir<0&&this.bounds(f,p,h,x).left<=48){p.seamPreparing=true;events.push(f.id);}
       if(this.seamEnabled&&!p.entering&&open&&p.dir<0&&this.bounds(f,p,h,x).left<=1){p.x=f.id==='crab'?1:0;p.seamWaiting=true;p.edgeExit=true;events.push(f.id);continue;}
       if(!p.entering&&open&&p.dir<0&&this.bounds(f,p,h,x).right<=0){p.x=x;p.crossed=true;events.push(f.id);continue;}
-      // Just as on hardware, fully leave and re-enter from the opposite edge.
-      // A closed portal changes no ownership and never creates a wall turn.
-      if(p.dir>0&&x>w+6)x=crab?-44:-this.span(f)-5;
-      if(p.dir<0&&x<-(crab?44:this.span(f)+5))x=w+6;
+      // Tank walls: a body that reaches the outer edge turns around instead of
+      // leaving and re-entering from the opposite side. The phone's right edge
+      // is always a wall; its left edge is a wall only while the shared seam is
+      // closed, otherwise the seam logic above carries the body across.
+      if(p.dir>0){const b=this.bounds(f,p,h,x);if(b.right>w){x-=b.right-w;p.dir=-1;p.next=t+4.5;p.turnUntil=t+1.5;}}
+      if(p.dir<0&&!open){const b=this.bounds(f,p,h,x);if(b.left<0){x-=b.left;p.dir=1;p.next=t+4.5;p.turnUntil=t+1.5;}}
       if(this.room(f,p,x,p.y,list,w,h))p.x=x;else if(Math.abs(x-p.x)>.01)blocked=true;
       if(feeding&&p.feedGoal&&!p.edgeExit){p.blockFor=blocked?(p.blockFor||0)+dt:Math.max(0,(p.blockFor||0)-dt*.5);if(p.blockFor>.7&&t>=(p.detourUntil||0)){p.detourUntil=t+1.6;p.detourDir=p.x+this.span(f)/2>this.feeding.x?1:-1;p.target=null;p.blockFor=0;}}
       if(p.entering&&p.x>=12){p.entering=false;}
