@@ -3,7 +3,16 @@
 #include <Adafruit_ST7789.h>
 #include <math.h>
 
-// Confirmed wiring: SCL12 SDA11 RST8 DC9 CS10; VCC/BL=3V3, GND=GND.
+// Ported to XIAOZHI AI BASEBOARD V1 + ESP32-S3 N16R8 (pocket-reef V30).
+// ST7789 240x240 on the baseboard: SCK=21, MOSI=47, CS=41, DC=40, RST=45, BLK=42.
+// BOOT stays on GPIO0; the baseboard WS2812 (GPIO48), INMP441 and MAX98357A
+// are not used by this firmware and are left untouched.
+constexpr uint8_t PIN_TFT_SCK  = 21;
+constexpr uint8_t PIN_TFT_MOSI = 47;
+constexpr uint8_t PIN_TFT_CS   = 41;
+constexpr uint8_t PIN_TFT_DC   = 40;
+constexpr uint8_t PIN_TFT_RST  = 45;
+constexpr uint8_t PIN_TFT_BLK  = 42;
 struct Bounds;
 struct Wander;
 constexpr int W = 240, H = 240;
@@ -12,7 +21,7 @@ constexpr uint16_t rgb(uint8_t r, uint8_t g, uint8_t b) {
 }
 constexpr uint16_t EYE_INK = rgb(226, 217, 139);
 constexpr uint16_t FIN_INK = rgb(195, 222, 214);
-Adafruit_ST7789 screen(&SPI, 10, 9, 8);
+Adafruit_ST7789 screen(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST);
 GFXcanvas16 canvas(W, H);
 
 struct Fish {
@@ -153,7 +162,9 @@ void setup() {
   Serial.begin(115200);
   delay(400);
   Serial.println("REEF_LINK_STABLE_V30 boot: large fish below, small fish above, simple octopus, white crab; fish, octopus and crab bubbles; avoidance and wrap");
-  SPI.begin(12, -1, 11, 10);
+  pinMode(PIN_TFT_BLK, OUTPUT);
+  digitalWrite(PIN_TFT_BLK, HIGH);
+  SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
   screen.init(W, H, SPI_MODE0);
   screen.setSPISpeed(10000000);
   screen.setRotation(0);

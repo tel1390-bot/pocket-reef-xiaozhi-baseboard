@@ -24,6 +24,8 @@
 
 预编译固件仅针对 **ESP32-S3 N16R8（16MB Flash / 8MB OPI PSRAM）** 和 **ST7789 SPI 240×240**。不是通用 ESP32 固件，也不适用于 SSD1306 OLED。屏幕不需要触摸功能，互动发生在手机上。
 
+上游原版接线（面包板 / 独立屏）：
+
 | 屏幕标识 | ESP32-S3 引脚 |
 | --- | --- |
 | GND | GND |
@@ -34,6 +36,20 @@
 | RST | GPIO8 |
 | DC | GPIO9 |
 | CS | GPIO10 |
+
+本机移植版（XIAOZHI AI BASEBOARD V1 + ESP32-S3-DevKitC-1 N16R8，板载已接好，无需改线）：
+
+| 功能 | GPIO |
+| --- | --- |
+| 屏幕 SPI MOSI / SDA | 47 |
+| 屏幕 SPI SCLK / SCL | 21 |
+| 屏幕 CS | 41 |
+| 屏幕 DC | 40 |
+| 屏幕 RST | 45 |
+| 屏幕 BLK 背光 | 42 |
+| 按键 BOOT | 0 |
+| 指示灯 WS2812 | 48（本固件未使用） |
+| 麦克风 INMP441 / 功放 MAX98357A | 本固件未使用 |
 
 断电后接线。BL 与 VCC 可以共用 3V3，GND 必须接 GND；这里的 SDA/SCL 是 **SPI 数据/时钟**，不是 I²C。供电和信号以模块的实际标识为准。
 
