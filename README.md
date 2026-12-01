@@ -14,6 +14,8 @@ esptool --chip esp32s3 -b 460800 --before default_reset --after hard_reset write
 
 只更新程序、保留 NVS 中的生物归属时，把 `pocket-reef-v30-xiaozhi-baseboard-app.bin` 刷到 `0x10000`（前提是已经用上面的整片镜像刷过一次，分区表一致）。
 
+**烧录自查**：刷完连上热点，浏览器打开 `http://192.168.4.1/health`，应返回 `"version":"REEF_LINK_STABLE_V31","ui":"V31"`。若仍是 V30，说明烧录没成功（检查 COM 口、按住 BOOT 进入下载模式、确认写的是 `0x10000`）。仓库根目录的 `flash_v31.bat` 是 Windows 一键烧录脚本，双击后输入 COM 口即可。
+
 上游原始项目：[gmchenn-sys/pocket-reef](https://github.com/gmchenn-sys/pocket-reef)。本移植保留上游 MIT 许可与归属。
 
 ### 本机适配改动（相对上游）

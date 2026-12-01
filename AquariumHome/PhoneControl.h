@@ -290,7 +290,7 @@ void phoneSetup() {
     server.sendHeader("Cache-Control", "no-store");
     server.send(200, "application/json", "{\"ok\":true}");
   });
-  server.on("/health", HTTP_GET, [] { server.send(200, "application/json", "{\"ok\":true,\"version\":\"REEF_LINK_STABLE_V30\"}"); });
+  server.on("/health", HTTP_GET, [] { server.send(200, "application/json", "{\"ok\":true,\"version\":\"REEF_LINK_STABLE_V31\",\"ui\":\"V31\"}"); });
   server.onNotFound([] { server.send(404, "text/plain", "Not found"); });
   Serial.printf("PHONE_STATE_RESTORED revision=%lu tank_large=%d tank_small=%d\n",
                 (unsigned long)ownership.revision, fishInTank(0), fishInTank(1));

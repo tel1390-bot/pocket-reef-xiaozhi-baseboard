@@ -192,7 +192,7 @@ void updateSwimmers(float dt, uint32_t now) {
 void setup() {
   Serial.begin(115200);
   delay(400);
-  Serial.println("REEF_LINK_STABLE_V30 boot: large fish below, small fish above, simple octopus, white crab; fish, octopus and crab bubbles; avoidance and wall bounce");
+  Serial.println("REEF_LINK_STABLE_V31 boot: large fish below, small fish above, simple octopus, white crab; fish, octopus and crab bubbles; avoidance and wall bounce");
   pinMode(PIN_TFT_BLK, OUTPUT);
   digitalWrite(PIN_TFT_BLK, HIGH);
   SPI.begin(PIN_TFT_SCK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
@@ -201,7 +201,7 @@ void setup() {
   screen.setRotation(2);
   screen.fillScreen(ST77XX_BLACK);
   if (!canvas.getBuffer()) {
-    Serial.println("REEF_LINK_STABLE_V30 framebuffer allocation failed");
+    Serial.println("REEF_LINK_STABLE_V31 framebuffer allocation failed");
     screen.setTextColor(ST77XX_WHITE);
     screen.setCursor(10, 30);
     screen.print("Framebuffer error");
@@ -489,7 +489,7 @@ void loop() {
   frames++;
   if (now - lastLog > 5000) {
     lastLog = now;
-    Serial.printf("REEF_LINK_STABLE_V30 alive frames=%lu uptime=%lu freeheap=%lu emitted=%lu avoided=%lu wraps=%lu\n",
+    Serial.printf("REEF_LINK_STABLE_V31 alive frames=%lu uptime=%lu freeheap=%lu emitted=%lu avoided=%lu wraps=%lu\n",
                   (unsigned long)frames, (unsigned long)now, (unsigned long)ESP.getFreeHeap(),
                   (unsigned long)emittedBubbles, (unsigned long)avoidedMoves, (unsigned long)edgePasses);
   }
