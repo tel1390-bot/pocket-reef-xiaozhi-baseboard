@@ -136,6 +136,7 @@ addEventListener('online',refresh);addEventListener('pagehide',()=>{savePosition
 const AMBIENT_REFRESH_MS=10*60*1000;
 let ambientWeather=null;try{ambientWeather=JSON.parse(store.get('reef-weather')||'null')}catch{}
 let ambientLastTry=0;
+function ambientNote(s){const el=$('ambientStatus');if(el)el.textContent=s}
 function validWeather(w){return w&&Number.isFinite(w.code)&&Number.isFinite(w.cur)&&Number.isFinite(w.hi)&&Number.isFinite(w.lo)&&Date.now()-w.at<6*3600e3}
 function localMinutes(){try{const d=new Date();return d.getHours()*60+d.getMinutes()}catch{return Math.floor(Date.now()/60000)%1440}}
 async function jsonGet(url,ms=6000){const signal=typeof AbortSignal!=='undefined'&&typeof AbortSignal.timeout==='function'?AbortSignal.timeout(ms):undefined;const r=await fetch(url,{signal,cache:'no-store'});if(!r.ok)throw new Error('http '+r.status);return await r.json()}
@@ -149,16 +150,20 @@ async function ipLocation(){
  return null;
 }
 async function fetchWeather(){
- if(validWeather(ambientWeather)&&Date.now()-ambientWeather.at<AMBIENT_REFRESH_MS)return ambientWeather;
+ if(validWeather(ambientWeather)&&Date.now()-ambientWeather.at<AMBIENT_REFRESH_MS){ambientNote('天气：使用 10 分钟内缓存');return ambientWeather}
  let loc=null;try{loc=JSON.parse(store.get('reef-location')||'null')}catch{}
- if(!loc||!Number.isFinite(loc.lat)||!Number.isFinite(loc.lon))loc=await ipLocation();
- if(!loc)loc={lat:32.01,lon:119.59,city:'丹阳'}; // IP 定位失败时退回本机默认位置
+ if(!loc||!Number.isFinite(loc.lat)||!Number.isFinite(loc.lon)){
+  ambientNote('天气：正在按 IP 定位…');loc=await ipLocation();
+ }
+ if(!loc){loc={lat:32.01,lon:119.59,city:'丹阳'};ambientNote('天气：IP 定位失败，使用默认位置…')}
  store.set('reef-location',JSON.stringify(loc));
+ ambientNote('天气：正在获取实况…');
  const url=`https://api.open-meteo.com/v1/forecast?latitude=${loc.lat.toFixed(4)}&longitude=${loc.lon.toFixed(4)}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1`;
  const j=await jsonGet(url,7000);
  const w={code:Number(j.current?.weather_code??-1),cur:Math.round(Number(j.current?.temperature_2m??0)),hi:Math.round(Number(j.daily?.temperature_2m_max?.[0]??0)),lo:Math.round(Number(j.daily?.temperature_2m_min?.[0]??0)),at:Date.now(),city:loc.city||''};
- if(!Number.isFinite(w.code)||!Number.isFinite(w.cur)||!Number.isFinite(w.hi)||!Number.isFinite(w.lo))throw new Error('invalid weather');
- ambientWeather=w;store.set('reef-weather',JSON.stringify(w));return w;
+ if(w.code<0||!Number.isFinite(w.cur)||!Number.isFinite(w.hi)||!Number.isFinite(w.lo))throw new Error('invalid weather');
+ ambientWeather=w;store.set('reef-weather',JSON.stringify(w));
+ ambientNote(`天气：已同步 · ${w.city||'IP位置'} ${w.cur}℃ (${w.lo}~${w.hi}℃)`);return w;
 }
 function pushAmbient(){
  const p=new URLSearchParams({min:String(localMinutes())}),w=ambientWeather;
@@ -167,9 +172,11 @@ function pushAmbient(){
 }
 async function ambientTick(){
  pushAmbient(); // 时间每 15 秒校准一次，关掉页面后 ESP32 自行走时
- if(ambientLastTry&&Date.now()-ambientLastTry<5*60*1000)return;
+ if(ambientLastTry&&Date.now()-ambientLastTry<30*1000)return;
  if(validWeather(ambientWeather)&&Date.now()-ambientWeather.at<AMBIENT_REFRESH_MS)return;
- ambientLastTry=Date.now();try{await fetchWeather();pushAmbient()}catch{}
+ ambientLastTry=Date.now();
+ try{await fetchWeather();pushAmbient()}
+ catch(e){ambientNote('天气获取失败：手机需保持联网（连鱼缸热点时请开蜂窝数据），30 秒后重试。')}
 }
 ambientTick();setInterval(ambientTick,15000);
 })();

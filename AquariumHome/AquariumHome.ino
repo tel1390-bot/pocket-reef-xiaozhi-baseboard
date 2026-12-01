@@ -368,29 +368,41 @@ const uint8_t* weatherIcon(int code) {
   if (code >= 95) return ICON_THUNDER;
   return ICON_CLOUD;
 }
-void drawDegree(int x, int y) { canvas.drawCircle(x + 1, y + 2, 1, ST77XX_WHITE); }
+// 字号整体放大一倍：8x8 图标放大成 16x16，5x7 字体用 setTextSize(2)
+void drawIcon2(int x, int y, const uint8_t *icon) {
+  for (int row = 0; row < 8; ++row) {
+    uint8_t bits = icon[row];
+    for (int col = 0; col < 8; ++col)
+      if (bits & (0x80 >> col)) canvas.fillRect(x + col * 2, y + row * 2, 2, 2, ST77XX_WHITE);
+  }
+}
+void drawDegree2(int x, int y) { canvas.drawCircle(x + 2, y + 4, 2, ST77XX_WHITE); }
 void drawAmbientBar() {
-  canvas.fillRect(0, 0, W, 12, ST77XX_BLACK);
-  canvas.setTextSize(1);
+  canvas.fillRect(0, 0, W, 20, ST77XX_BLACK);
+  canvas.setTextSize(2);
   canvas.setTextColor(ST77XX_WHITE);
   canvas.setCursor(3, 2);
   canvas.print(ambientClockText());
-  if (ambientWeatherCode < 0) return;
+  if (ambientWeatherCode < 0) {
+    canvas.setCursor(W - 51, 2);
+    canvas.print("WX--");
+    return;
+  }
   char cur[8], rng[16];
   snprintf(cur, sizeof(cur), "%d", ambientTemp);
   snprintf(rng, sizeof(rng), "%d-%d", ambientLow, ambientHigh);
-  int blockW = 33 + (int)strlen(cur) * 6 + (int)strlen(rng) * 6;
+  int blockW = 60 + (int)strlen(cur) * 12 + (int)strlen(rng) * 12;
   int x = W - 3 - blockW, y = 2;
-  canvas.drawBitmap(x, y, (const uint8_t*)weatherIcon(ambientWeatherCode), 8, 8, ST77XX_WHITE);
-  x += 10;
+  drawIcon2(x, y, weatherIcon(ambientWeatherCode));
+  x += 19;
   canvas.setCursor(x, y); canvas.print(cur);
-  x += strlen(cur) * 6;
-  drawDegree(x, y); x += 4;
+  x += strlen(cur) * 12;
+  drawDegree2(x, y); x += 7;
   canvas.setCursor(x, y); canvas.print("C");
-  x += 9;
+  x += 15;
   canvas.setCursor(x, y); canvas.print(rng);
-  x += strlen(rng) * 6;
-  drawDegree(x, y); x += 4;
+  x += strlen(rng) * 12;
+  drawDegree2(x, y); x += 7;
   canvas.setCursor(x, y); canvas.print("C");
 }
 
